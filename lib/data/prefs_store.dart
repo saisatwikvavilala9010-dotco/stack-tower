@@ -9,6 +9,8 @@ class PrefsStore {
     _best = Sanitize.clampInt(_readInt(_kBest), 0, Sanitize.maxScore, 0);
     _streak = Sanitize.clampInt(_readInt(_kStreak), 0, Sanitize.maxStreak, 0);
     _theme = Sanitize.clampInt(_readInt(_kTheme), 0, 2, 0);
+    _sound = Sanitize.clampInt(_readInt(_kSound), 0, 1, 1);
+    _haptics = Sanitize.clampInt(_readInt(_kHaptics), 0, 1, 1);
   }
 
   static Future<PrefsStore> load() async =>
@@ -18,15 +20,21 @@ class PrefsStore {
   static const _kStreak = 'streak';
   static const _kLast = 'last_play_day';
   static const _kTheme = 'theme';
+  static const _kSound = 'sound';
+  static const _kHaptics = 'haptics';
 
   final SharedPreferences _p;
   late int _best;
   late int _streak;
   late int _theme;
+  late int _sound;
+  late int _haptics;
 
   int get best => _best;
   int get streak => _streak;
   int get theme => _theme;
+  bool get soundOn => _sound == 1;
+  bool get hapticsOn => _haptics == 1;
 
   // getInt/getString can throw if the stored type was altered.
   int? _readInt(String k) {
@@ -53,6 +61,16 @@ class PrefsStore {
   Future<void> setTheme(int v) {
     _theme = Sanitize.clampInt(v, 0, 2, 0);
     return _p.setInt(_kTheme, _theme);
+  }
+
+  Future<void> setSound(bool on) {
+    _sound = on ? 1 : 0;
+    return _p.setInt(_kSound, _sound);
+  }
+
+  Future<void> setHaptics(bool on) {
+    _haptics = on ? 1 : 0;
+    return _p.setInt(_kHaptics, _haptics);
   }
 
   Future<void> registerPlay(DateTime now) async {

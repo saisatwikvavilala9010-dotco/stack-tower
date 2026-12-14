@@ -1,7 +1,7 @@
 name: stack_tower
 description: Stack Tower - one-tap timing game.
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -10,8 +10,9 @@ dependencies:
   flutter:
     sdk: flutter
   flame: ^1.21.0
+  flame_audio: ^2.10.0
   shared_preferences: ^2.3.0
-  # Phase 4 (ads): google_mobile_ads — added later, not needed for gameplay.
+  # Phase 4 (ads): google_mobile_ads — added later.
 
 dev_dependencies:
   flutter_test:
@@ -19,3 +20,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/audio/
