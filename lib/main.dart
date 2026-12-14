@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'audio/sfx.dart';
 import 'data/prefs_store.dart';
 import 'game/stack_game.dart';
+import 'logic/zones.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -36,7 +37,11 @@ class _GamePageState extends State<GamePage> {
   @override
   void initState() {
     super.initState();
-    game = StackGame(onRunEnd: _onRunEnd, sfx: widget.sfx)
+    game = StackGame(
+      onRunEnd: _onRunEnd,
+      onZoneReached: _onZoneReached,
+      sfx: widget.sfx,
+    )
       ..best.value = widget.store.best
       ..themeIndex = widget.store.theme
       ..hapticsOn = widget.store.hapticsOn;
@@ -50,9 +55,52 @@ class _GamePageState extends State<GamePage> {
     }
   }
 
+  void _onZoneReached(int zone) {
+    widget.store.setMaxZone(zone);
+  }
+
   void _play() {
     widget.store.registerPlay(DateTime.now());
     game.startRun();
+  }
+
+  Color _zoneColor(int i) =>
+      HSLColor.fromAHSL(1, Zones.all[i].hue, 0.8, 0.55).toColor();
+
+  Widget _zoneCollection() {
+    final unlocked = widget.store.maxZone;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'Zones unlocked $unlocked/${Zones.all.length - 1}',
+          style: const TextStyle(fontSize: 14, color: Colors.white70),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 1; i < Zones.all.length; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Tooltip(
+                  message: '${Zones.all[i].name} (${Zones.all[i].threshold})',
+                  child: CircleAvatar(
+                    radius: 14,
+                    backgroundColor:
+                        unlocked >= i ? _zoneColor(i) : Colors.white12,
+                    child: Icon(
+                      unlocked >= i ? Icons.star : Icons.lock,
+                      size: 15,
+                      color: unlocked >= i ? Colors.white : Colors.white38,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
   }
 
   Widget _toggles() {
@@ -92,6 +140,17 @@ class _GamePageState extends State<GamePage> {
     );
   }
 
+  List<String> _overLines(StackGame g) {
+    final hint = g.nextZoneHint;
+    return [
+      'Score ${g.score.value}',
+      'Best ${g.best.value}',
+      if (g.newBestThisRun) 'NEW BEST!',
+      'Zone: ${g.zoneName}',
+      if (hint != null) hint,
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -119,6 +178,18 @@ class _GamePageState extends State<GamePage> {
                               ),
                             ),
                           ),
+                          ValueListenableBuilder<String>(
+                            valueListenable: g.progress,
+                            builder: (_, p, __) => Text(
+                              p,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                letterSpacing: 1,
+                                color: Colors.white70,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
                           ValueListenableBuilder<int>(
                             valueListenable: g.combo,
                             builder: (_, c, __) => Text(
@@ -128,6 +199,30 @@ class _GamePageState extends State<GamePage> {
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: 2,
                                 color: Colors.cyanAccent,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          ValueListenableBuilder<String>(
+                            valueListenable: g.banner,
+                            builder: (_, b, __) => SizedBox(
+                              height: 44,
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 250),
+                                transitionBuilder: (child, anim) => ScaleTransition(
+                                  scale: anim,
+                                  child: FadeTransition(opacity: anim, child: child),
+                                ),
+                                child: Text(
+                                  b,
+                                  key: ValueKey<String>(b),
+                                  style: const TextStyle(
+                                    fontSize: 30,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 3,
+                                    color: Colors.amberAccent,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -145,11 +240,18 @@ class _GamePageState extends State<GamePage> {
                 ],
                 button: 'PLAY',
                 onPressed: _play,
-                extra: _toggles(),
+                extra: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _zoneCollection(),
+                    const SizedBox(height: 12),
+                    _toggles(),
+                  ],
+                ),
               ),
           'gameOver': (context, g) => _Panel(
                 title: 'GAME OVER',
-                lines: ['Score ${g.score.value}', 'Best ${g.best.value}'],
+                lines: _overLines(g),
                 button: 'AGAIN',
                 onPressed: _play,
               ),

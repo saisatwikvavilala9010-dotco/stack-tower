@@ -9,6 +9,8 @@ class Sfx {
   static const List<String> _files = [
     'drop.wav',
     'gameover.wav',
+    'zone.wav',
+    'best.wav',
     'perfect_0.wav',
     'perfect_1.wav',
     'perfect_2.wav',
@@ -37,6 +39,12 @@ class Sfx {
   void drop() => _play('drop.wav', 0.7);
 
   void gameOver() => _play('gameover.wav', 0.8);
+
+  /// New zone fanfare.
+  void zoneUp() => _play('zone.wav', 0.9);
+
+  /// New personal best sparkle.
+  void best() => _play('best.wav', 0.9);
 
   /// Pitch rises with the combo (capped at the 8th note).
   void perfect(int combo) {

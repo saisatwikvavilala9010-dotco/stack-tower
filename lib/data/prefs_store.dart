@@ -2,6 +2,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../logic/sanitize.dart';
 import '../logic/stack_logic.dart';
+import '../logic/zones.dart';
 
 /// Local persistence. Values are cached + sanitized on load; writes are clamped.
 class PrefsStore {
@@ -11,6 +12,7 @@ class PrefsStore {
     _theme = Sanitize.clampInt(_readInt(_kTheme), 0, 2, 0);
     _sound = Sanitize.clampInt(_readInt(_kSound), 0, 1, 1);
     _haptics = Sanitize.clampInt(_readInt(_kHaptics), 0, 1, 1);
+    _maxZone = Sanitize.clampInt(_readInt(_kMaxZone), 0, Zones.all.length - 1, 0);
   }
 
   static Future<PrefsStore> load() async =>
@@ -22,6 +24,7 @@ class PrefsStore {
   static const _kTheme = 'theme';
   static const _kSound = 'sound';
   static const _kHaptics = 'haptics';
+  static const _kMaxZone = 'max_zone';
 
   final SharedPreferences _p;
   late int _best;
@@ -29,12 +32,16 @@ class PrefsStore {
   late int _theme;
   late int _sound;
   late int _haptics;
+  late int _maxZone;
 
   int get best => _best;
   int get streak => _streak;
   int get theme => _theme;
   bool get soundOn => _sound == 1;
   bool get hapticsOn => _haptics == 1;
+
+  /// Highest zone ever reached (0 = only Neon).
+  int get maxZone => _maxZone;
 
   // getInt/getString can throw if the stored type was altered.
   int? _readInt(String k) {
@@ -71,6 +78,14 @@ class PrefsStore {
   Future<void> setHaptics(bool on) {
     _haptics = on ? 1 : 0;
     return _p.setInt(_kHaptics, _haptics);
+  }
+
+  /// Only ever increases.
+  Future<void> setMaxZone(int v) async {
+    final z = Sanitize.clampInt(v, 0, Zones.all.length - 1, _maxZone);
+    if (z <= _maxZone) return;
+    _maxZone = z;
+    await _p.setInt(_kMaxZone, _maxZone);
   }
 
   Future<void> registerPlay(DateTime now) async {

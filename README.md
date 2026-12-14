@@ -28,10 +28,16 @@ If `flutter pub get` complains about versions, run `flutter pub upgrade` or
 
 ## Status
 
-- [x] Phase 1-3: logic, tests, gameplay skeleton, menu/game-over, persistence
+- [x] v0.1: logic, tests, gameplay skeleton, menu/game-over, persistence
+- [x] Phase 1 (v0.2): juice (particles, ripple, shake, glow, gradient), generated sounds, sound/haptics toggles
+- [x] Zones (v0.3): 6 zones at 0/10/30/60/100/200 (Neon, Glass, Circuit, Cosmic, Gold, Prism) with own block styles and backgrounds; unlock moment (slow-mo, punch, confetti, banner, fanfare); new-best confetti; progress line; combo fire; SO CLOSE; speed lines; zone collection saved
+- [ ] Phase 2: extra themes + settings screen
+- [ ] Phase 3: daily challenge, share
 - [ ] Phase 4: AdMob + UMP consent + frequency cap (hook: `_onRunEnd` in `main.dart`)
-- [ ] Phase 5: juice (particles, shake, sound), icon, store listing
-- [ ] Phase 6: signed AAB, Data Safety form, closed test
+- [ ] Phase 5: signing, AAB, privacy policy, store listing, Data Safety form
+- [ ] Phase 6: closed test (12+ testers, 14 days), production
+
+Audience: 13+ (not child-directed). Sounds are generated (assets/audio), no third-party audio.
 
 ## Release checklist (security)
 
