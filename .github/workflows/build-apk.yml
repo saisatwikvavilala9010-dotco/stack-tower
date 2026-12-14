@@ -30,8 +30,22 @@ jobs:
           rm -f test/widget_test.dart
           grep -q GamePage lib/main.dart
 
+      - name: Add INTERNET permission
+        run: |
+          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.INTERNET' android/app/src/main/AndroidManifest.xml
+
       - run: flutter pub get
       - run: flutter test
+
+      - name: Launcher icon
+        continue-on-error: true
+        run: dart run flutter_launcher_icons
+
+      - name: Native splash
+        continue-on-error: true
+        run: dart run flutter_native_splash:create
+
       - run: flutter build apk --release
 
       - uses: actions/upload-artifact@v4
