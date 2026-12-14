@@ -1,301 +1,134 @@
-import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'audio/sfx.dart';
-import 'data/prefs_store.dart';
-import 'game/stack_game.dart';
-import 'logic/zones.dart';
+import 'boot/boot.dart';
+import 'net/online_monitor.dart';
+import 'ui/game_page.dart';
+import 'ui/offline_screen.dart';
+import 'ui/splash_page.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-  final store = await PrefsStore.load();
-  final sfx = Sfx(enabled: store.soundOn);
-  await sfx.preload();
-  runApp(
-    MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark(useMaterial3: true),
-      home: GamePage(store: store, sfx: sfx),
-    ),
-  );
+  SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+  // Show the splash immediately; startup work runs behind it.
+  runApp(const StackApp());
 }
 
-class GamePage extends StatefulWidget {
-  const GamePage({super.key, required this.store, required this.sfx});
-  final PrefsStore store;
-  final Sfx sfx;
+class StackApp extends StatelessWidget {
+  const StackApp({super.key});
 
   @override
-  State<GamePage> createState() => _GamePageState();
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'Stack Tower',
+      theme: ThemeData.dark(useMaterial3: true),
+      home: const BootGate(),
+    );
+  }
 }
 
-class _GamePageState extends State<GamePage> {
-  late final StackGame game;
+/// Splash + loading first, then the game. The game needs internet: the
+/// offline screen covers it (and the game pauses) whenever there is none.
+class BootGate extends StatefulWidget {
+  const BootGate({super.key});
+
+  @override
+  State<BootGate> createState() => _BootGateState();
+}
+
+class _BootGateState extends State<BootGate> with WidgetsBindingObserver {
+  final OnlineMonitor _net = OnlineMonitor();
+  final ValueNotifier<double> _progress = ValueNotifier<double>(0);
+  final ValueNotifier<String> _label = ValueNotifier<String>('Starting…');
+  BootResult? _result;
 
   @override
   void initState() {
     super.initState();
-    game = StackGame(
-      onRunEnd: _onRunEnd,
-      onZoneReached: _onZoneReached,
-      sfx: widget.sfx,
-    )
-      ..best.value = widget.store.best
-      ..themeIndex = widget.store.theme
-      ..hapticsOn = widget.store.hapticsOn;
+    WidgetsBinding.instance.addObserver(this);
+    _boot();
   }
 
-  void _onRunEnd(int s) {
-    // TODO(phase 4): interstitial every 3rd death, rewarded continue.
-    if (s > widget.store.best) {
-      widget.store.setBest(s);
-      game.best.value = s;
+  Future<void> _boot() async {
+    // Keep the splash up long enough to see the logo animation.
+    final minShow = Future<void>.delayed(const Duration(milliseconds: 1600));
+    BootResult? r;
+    try {
+      r = await runBoot(_net, (p, l) {
+        _progress.value = p;
+        _label.value = l;
+      });
+    } catch (_) {
+      // fall through to the error label below
+    }
+    if (r == null) {
+      _label.value = 'Could not start. Please restart the app.';
+      return;
+    }
+    await minShow;
+    if (!mounted) return;
+    setState(() => _result = r);
+    _net.start();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_result == null) return;
+    if (state == AppLifecycleState.resumed) {
+      _net.start();
+      _net.check();
+    } else if (state == AppLifecycleState.paused) {
+      _net.stop(); // no background polling
     }
   }
 
-  void _onZoneReached(int zone) {
-    widget.store.setMaxZone(zone);
-  }
-
-  void _play() {
-    widget.store.registerPlay(DateTime.now());
-    game.startRun();
-  }
-
-  Color _zoneColor(int i) =>
-      HSLColor.fromAHSL(1, Zones.all[i].hue, 0.8, 0.55).toColor();
-
-  Widget _zoneCollection() {
-    final unlocked = widget.store.maxZone;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          'Zones unlocked $unlocked/${Zones.all.length - 1}',
-          style: const TextStyle(fontSize: 14, color: Colors.white70),
-        ),
-        const SizedBox(height: 6),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 1; i < Zones.all.length; i++)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Tooltip(
-                  message: '${Zones.all[i].name} (${Zones.all[i].threshold})',
-                  child: CircleAvatar(
-                    radius: 14,
-                    backgroundColor:
-                        unlocked >= i ? _zoneColor(i) : Colors.white12,
-                    child: Icon(
-                      unlocked >= i ? Icons.star : Icons.lock,
-                      size: 15,
-                      color: unlocked >= i ? Colors.white : Colors.white38,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _toggles() {
-    return StatefulBuilder(
-      builder: (context, setState) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            tooltip: 'Sound',
-            iconSize: 30,
-            icon: Icon(
-              widget.sfx.enabled ? Icons.volume_up : Icons.volume_off,
-              color: widget.sfx.enabled ? Colors.white : Colors.white38,
-            ),
-            onPressed: () {
-              widget.sfx.enabled = !widget.sfx.enabled;
-              widget.store.setSound(widget.sfx.enabled);
-              setState(() {});
-            },
-          ),
-          const SizedBox(width: 12),
-          IconButton(
-            tooltip: 'Vibration',
-            iconSize: 30,
-            icon: Icon(
-              Icons.vibration,
-              color: game.hapticsOn ? Colors.white : Colors.white38,
-            ),
-            onPressed: () {
-              game.hapticsOn = !game.hapticsOn;
-              widget.store.setHaptics(game.hapticsOn);
-              setState(() {});
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  List<String> _overLines(StackGame g) {
-    final hint = g.nextZoneHint;
-    return [
-      'Score ${g.score.value}',
-      'Best ${g.best.value}',
-      if (g.newBestThisRun) 'NEW BEST!',
-      'Zone: ${g.zoneName}',
-      if (hint != null) hint,
-    ];
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _net.dispose();
+    _progress.dispose();
+    _label.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: GameWidget<StackGame>(
-        game: game,
-        initialActiveOverlays: const ['hud', 'menu'],
-        overlayBuilderMap: {
-          'hud': (context, g) => IgnorePointer(
-                child: SafeArea(
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ValueListenableBuilder<int>(
-                            valueListenable: g.score,
-                            builder: (_, v, __) => Text(
-                              '$v',
-                              style: const TextStyle(
-                                fontSize: 56,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                          ValueListenableBuilder<String>(
-                            valueListenable: g.progress,
-                            builder: (_, p, __) => Text(
-                              p,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                letterSpacing: 1,
-                                color: Colors.white70,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          ValueListenableBuilder<int>(
-                            valueListenable: g.combo,
-                            builder: (_, c, __) => Text(
-                              c >= 2 ? 'PERFECT x$c' : '',
-                              style: const TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 2,
-                                color: Colors.cyanAccent,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          ValueListenableBuilder<String>(
-                            valueListenable: g.banner,
-                            builder: (_, b, __) => SizedBox(
-                              height: 44,
-                              child: AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 250),
-                                transitionBuilder: (child, anim) => ScaleTransition(
-                                  scale: anim,
-                                  child: FadeTransition(opacity: anim, child: child),
-                                ),
-                                child: Text(
-                                  b,
-                                  key: ValueKey<String>(b),
-                                  style: const TextStyle(
-                                    fontSize: 30,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: 3,
-                                    color: Colors.amberAccent,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          'menu': (context, g) => _Panel(
-                title: 'STACK TOWER',
-                lines: [
-                  'Best ${widget.store.best}',
-                  'Streak ${widget.store.streak} day(s)',
-                ],
-                button: 'PLAY',
-                onPressed: _play,
-                extra: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _zoneCollection(),
-                    const SizedBox(height: 12),
-                    _toggles(),
-                  ],
-                ),
-              ),
-          'gameOver': (context, g) => _Panel(
-                title: 'GAME OVER',
-                lines: _overLines(g),
-                button: 'AGAIN',
-                onPressed: _play,
-              ),
-        },
-      ),
+    final r = _result;
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 400),
+      child: r == null
+          ? SplashPage(
+              key: const ValueKey<String>('splash'),
+              progress: _progress,
+              label: _label,
+            )
+          : _Shell(key: const ValueKey<String>('shell'), result: r, net: _net),
     );
   }
 }
 
-class _Panel extends StatelessWidget {
-  const _Panel({
-    required this.title,
-    required this.lines,
-    required this.button,
-    required this.onPressed,
-    this.extra,
-  });
+class _Shell extends StatelessWidget {
+  const _Shell({super.key, required this.result, required this.net});
 
-  final String title;
-  final List<String> lines;
-  final String button;
-  final VoidCallback onPressed;
-  final Widget? extra;
+  final BootResult result;
+  final OnlineMonitor net;
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w800),
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: GamePage(store: result.store, sfx: result.sfx, net: net),
+        ),
+        Positioned.fill(
+          child: ValueListenableBuilder<bool>(
+            valueListenable: net.online,
+            builder: (_, on, __) =>
+                on ? const SizedBox.shrink() : OfflineScreen(net: net),
           ),
-          const SizedBox(height: 12),
-          for (final l in lines) Text(l, style: const TextStyle(fontSize: 18)),
-          const SizedBox(height: 24),
-          FilledButton(onPressed: onPressed, child: Text(button)),
-          if (extra != null) ...[
-            const SizedBox(height: 16),
-            extra!,
-          ],
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

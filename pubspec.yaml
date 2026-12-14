@@ -1,7 +1,7 @@
 name: stack_tower
 description: Stack Tower - one-tap timing game.
 publish_to: 'none'
-version: 0.2.0+2
+version: 0.4.0+4
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -17,8 +17,27 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  flutter_launcher_icons: ^0.14.1
+  flutter_native_splash: ^2.4.1
 
 flutter:
   uses-material-design: true
   assets:
     - assets/audio/
+
+# `dart run flutter_launcher_icons` (run by the CI workflow)
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: assets/icon/icon.png
+  adaptive_icon_background: "#101820"
+  adaptive_icon_foreground: assets/icon/icon_fg.png
+
+# `dart run flutter_native_splash:create` (run by the CI workflow)
+flutter_native_splash:
+  color: "#101820"
+  android: true
+  ios: false
+  web: false
+  android_12:
+    color: "#101820"
